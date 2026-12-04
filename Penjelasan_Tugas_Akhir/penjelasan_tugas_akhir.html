@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penjelasan Tugas Akhir - Deteksi Manipulasi Likuiditas Solana</title><style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2933;--mute:#5f6c7b;--line:#e3e8ee;--acc:#2b5fd9;--accbg:#eef3ff;--warn:#fff7e6;--warnl:#f0b429}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1a2029;--ink:#e6ebf1;--mute:#97a3b3;--line:#2b3441;--acc:#7aa2ff;--accbg:#1b2540;--warn:#2a2412;--warnl:#b88a1e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:920px;margin:0 auto;padding:32px 20px 80px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:36px 40px}
+h1{font-size:1.9rem;line-height:1.3;margin:.2em 0 .4em}
+h2{font-size:1.45rem;margin:2.2em 0 .6em;padding-top:.6em;border-top:1px solid var(--line);scroll-margin-top:12px}
+h3{font-size:1.15rem;margin:1.6em 0 .4em;scroll-margin-top:12px}
+a{color:var(--acc)}
+hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+blockquote{margin:1.2em 0;padding:.7em 1.1em;background:var(--warn);border-left:4px solid var(--warnl);border-radius:6px}
+blockquote p{margin:.3em 0}
+code{background:var(--accbg);padding:.1em .4em;border-radius:4px;font:.88em ui-monospace,SFMono-Regular,Menlo,monospace}
+pre{background:#0f1720;color:#dbe4ee;padding:16px 18px;border-radius:10px;overflow:auto;line-height:1.5}
+pre code{background:none;padding:0;color:inherit;font-size:.85rem}
+.tw{overflow-x:auto;margin:1em 0}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:var(--accbg)}
+tr:nth-child(even) td{background:rgba(127,127,127,.05)}
+img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin:.6em 0;background:#fff}
+ol li,ul li{margin:.25em 0}
+strong{font-weight:650}
+@media(max-width:640px){article{padding:22px 16px}h1{font-size:1.5rem}}
+@media print{body{background:#fff}article{border:0;padding:0}}
+</style></head>
+<body><main><article>
+<h1 id="penjelasan-tugas-akhir">Penjelasan Tugas Akhir</h1>
+<p><strong>Deteksi Manipulasi Likuiditas pada Ekosistem Solana Menggunakan XGBoost dan Shapley Additive Explanations (SHAP)</strong></p>
+<p>Thoriq Najmu Tsaqib (152022167) · Program Studi Informatika · Institut Teknologi Nasional Bandung · 2026</p>
+<blockquote>
+<p>Dokumen ini menjelaskan isi dan jalannya penelitian, dari konsep dasar sampai hasil eksperimen. Angka hasil berasal dari skrip <code>skenario_a.py</code> yang dijalankan pada dataset SolRPDS di folder proyek. Bagian yang berbeda dari proposal (OTW SEMPRO) ditandai jelas di Bagian 11.</p>
+</blockquote>
+<hr />
+<h2 id="daftar-isi">Daftar Isi</h2>
+<ol>
+<li><a href="#1-ringkasan-satu-halaman">Ringkasan Satu Halaman</a></li>
+<li><a href="#2-latar-belakang-konsep-dasar">Latar Belakang: Konsep Dasar</a></li>
+<li><a href="#3-rumusan-masalah-tujuan-dan-batasan">Rumusan Masalah, Tujuan, dan Batasan</a></li>
+<li><a href="#4-dataset-solrpds">Dataset SolRPDS</a></li>
+<li><a href="#5-temuan-kualitas-data">Temuan Kualitas Data</a></li>
+<li><a href="#6-metodologi-alur-pengolahan-data">Metodologi: Alur Pengolahan Data</a></li>
+<li><a href="#7-model-dan-tuning">Model dan Tuning</a></li>
+<li><a href="#8-metrik-evaluasi">Metrik Evaluasi</a></li>
+<li><a href="#9-interpretasi-shap-dan-multikolinearitas">Interpretasi: SHAP dan Multikolinearitas</a></li>
+<li><a href="#10-hasil-eksperimen">Hasil Eksperimen</a></li>
+<li><a href="#11-perbedaan-terhadap-proposal-bab-iii">Perbedaan terhadap Proposal (Bab III)</a></li>
+<li><a href="#12-pembahasan-dan-keterbatasan">Pembahasan dan Keterbatasan</a></li>
+<li><a href="#13-antisipasi-pertanyaan-penguji">Antisipasi Pertanyaan Penguji</a></li>
+<li><a href="#14-cara-menjalankan-ulang-dan-struktur-berkas">Cara Menjalankan Ulang dan Struktur Berkas</a></li>
+<li><a href="#15-glosarium">Glosarium</a></li>
+</ol>
+<hr />
+<h2 id="1-ringkasan-satu-halaman">1. Ringkasan Satu Halaman</h2>
+<p><strong>Masalah.</strong> Di blockchain Solana, biaya transaksi sangat murah dan pembuatan token hampir gratis. Akibatnya banyak pelaku menerbitkan token, mengumpulkan dana pengguna di <em>liquidity pool</em>, lalu menarik semua dananya (<em>rug pull</em>). Siklusnya bisa hanya beberapa menit, sehingga audit manual tidak mungkin dilakukan.</p>
+<p><strong>Ide penelitian.</strong> Seluruh aktivitas pool tercatat permanen di blockchain (data <em>on-chain</em>). Dari data itu dibangun model klasifikasi yang mengenali pool dengan pola mencurigakan, dan SHAP dipakai agar keputusan model bisa dijelaskan.</p>
+<p><strong>Data.</strong> SolRPDS (Alhaidari et al., 2025): data tingkat pool dari Februari 2021 sampai November 2024, diturunkan dari 3,69 miliar transaksi. Labelnya <code>INACTIVITY_STATUS</code> (Active atau Inactive).</p>
+<p><strong>Metode.</strong> XGBoost sebagai model utama, dibandingkan dengan Logistic Regression, Random Forest, dan LightGBM. Interpretasi memakai SHAP, diperkuat dengan permutation importance, ablation, dan uji stabilitas karena fitur saling berkorelasi.</p>
+<p><strong>Hasil utama</strong> (split berkelompok, tanpa token pasangan SOL/USDC/USDT):</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>PR-AUC</th>
+<th>AUC-ROC</th>
+<th>F1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>XGBoost</td>
+<td>0,694</td>
+<td>0,817</td>
+<td>0,649</td>
+</tr>
+<tr>
+<td>LightGBM</td>
+<td>0,693</td>
+<td>0,817</td>
+<td>0,650</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td>0,688</td>
+<td>0,813</td>
+<td>0,646</td>
+</tr>
+<tr>
+<td>Logistic Regression</td>
+<td>0,484</td>
+<td>0,669</td>
+<td>0,518</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Pesan penting.</strong></p>
+<ul>
+<li>XGBoost setara dengan LightGBM dan Random Forest, dan jelas di atas Logistic Regression. Keunggulan XGBoost atas model pohon lain <strong>belum terbukti</strong>.</li>
+<li>Pada uji temporal (latih 2021–2023, uji 2024), kinerja turun tajam (PR-AUC 0,48). Model belum terbukti stabil lintas periode.</li>
+<li>Label adalah <strong>sinyal inaktivitas</strong>, bukan bukti rug pull terkonfirmasi.</li>
+</ul>
+<hr />
+<h2 id="2-latar-belakang-konsep-dasar">2. Latar Belakang: Konsep Dasar</h2>
+<h3 id="21-blockchain-dan-solana">2.1 Blockchain dan Solana</h3>
+<p>Blockchain adalah buku besar terdistribusi yang mencatat transaksi secara permanen dan transparan. Solana adalah blockchain berkinerja tinggi yang memakai <em>Proof of History</em> dan <em>Proof of Stake</em>. Biaya per transaksi sekitar 0,00025 dolar dan kapasitasnya sampai puluhan ribu transaksi per detik. Dua hal ini baik untuk pengguna, tetapi juga murah bagi penipu.</p>
+<h3 id="22-defi-dex-dan-amm">2.2 DeFi, DEX, dan AMM</h3>
+<ul>
+<li><strong>DeFi</strong> (<em>Decentralized Finance</em>): layanan keuangan yang berjalan lewat <em>smart contract</em> tanpa perantara.</li>
+<li><strong>DEX</strong> (<em>Decentralized Exchange</em>): bursa tanpa perantara, misalnya Raydium dan Jupiter di Solana.</li>
+<li><strong>AMM</strong> (<em>Automated Market Maker</em>): DEX tidak memakai buku order. Harga ditentukan oleh rasio cadangan dua token di dalam sebuah <strong>liquidity pool</strong>.</li>
+</ul>
+<h3 id="23-liquidity-pool">2.3 Liquidity pool</h3>
+<p>Pool adalah kumpulan dana dua token yang disetor penyedia likuiditas. Setiap pool punya aksi <strong>tambah likuiditas</strong> (<em>add</em>), <strong>tarik likuiditas</strong> (<em>remove</em>), dan <strong>pertukaran</strong> (<em>swap</em>) oleh pengguna.</p>
+<h3 id="24-rug-pull">2.4 Rug pull</h3>
+<p>Pelaku menerbitkan token, menarik pengguna menyetor dana, lalu menarik seluruh likuiditas sehingga token tidak bernilai. Ciri yang diamati pada data:</p>
+<ul>
+<li>umur pool sangat pendek (menurut paper SolRPDS, sekitar 75% token inactive berumur kurang dari satu hari),</li>
+<li>penarikan likuiditas besar,</li>
+<li>aktivitas swap berhenti setelah penarikan.</li>
+</ul>
+<h3 id="25-mengapa-machine-learning-dan-xai">2.5 Mengapa machine learning dan XAI</h3>
+<p>Skala jutaan transaksi per hari membuat audit manual tidak realistis. Model klasifikasi dapat mengenali pola di data tabular, tetapi model kompleks bersifat <em>black box</em>. Karena itu dipakai <strong>Explainable AI</strong> (SHAP) agar kontribusi tiap fitur dapat dipertanggungjawabkan.</p>
+<hr />
+<h2 id="3-rumusan-masalah-tujuan-dan-batasan">3. Rumusan Masalah, Tujuan, dan Batasan</h2>
+<p><strong>Rumusan masalah</strong> (Bab I):</p>
+<ol>
+<li>Bagaimana mendeteksi manipulasi likuiditas pada liquidity pool Solana dengan XGBoost berbasis fitur on-chain?</li>
+<li>Bagaimana performa XGBoost dibandingkan model pembanding?</li>
+<li>Fitur on-chain apa yang paling berkontribusi menurut SHAP?</li>
+</ol>
+<p><strong>Tujuan:</strong> membangun model XGBoost, mengevaluasinya dengan enam metrik terhadap tiga baseline, dan menganalisis kontribusi fitur secara global dan lokal.</p>
+<p><strong>Batasan utama:</strong></p>
+<ul>
+<li>Unit analisis: satu baris = aktivitas satu pool (tingkat pool).</li>
+<li>Data hanya SolRPDS, tanpa data off-chain (media sosial, whitepaper, berita).</li>
+<li>Eksperimen retrospektif, tanpa antarmuka aplikasi dan tanpa deteksi real-time.</li>
+<li><code>inactivity_status</code> dipakai sebagai target proksi (<em>proxy ground truth</em>).</li>
+</ul>
+<hr />
+<h2 id="4-dataset-solrpds">4. Dataset SolRPDS</h2>
+<h3 id="41-asal-data">4.1 Asal data</h3>
+<p>SolRPDS (<em>Solana Rug Pull Dataset</em>) dipublikasikan di CODASPY 2025 oleh Alhaidari, Kalal, Palanisamy, dan Sural. Data diambil dari Flipside, mencakup periode 12 Februari 2021 sampai 1 November 2024 (<em>cutoff</em>), dan tersedia terbuka di GitHub <code>DeFiLabX/SolRPDS</code> (lisensi CC BY 4.0).</p>
+<h3 id="42-kolom">4.2 Kolom</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Kolom</th>
+<th>Arti</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LIQUIDITY_POOL_ADDRESS</code></td>
+<td>Alamat pool</td>
+</tr>
+<tr>
+<td><code>MINT</code></td>
+<td>Token yang diperdagangkan (identitas token)</td>
+</tr>
+<tr>
+<td><code>TOTAL_ADDED_LIQUIDITY</code></td>
+<td>Total likuiditas yang disetor</td>
+</tr>
+<tr>
+<td><code>TOTAL_REMOVED_LIQUIDITY</code></td>
+<td>Total likuiditas yang ditarik</td>
+</tr>
+<tr>
+<td><code>NUM_LIQUIDITY_ADDS</code> / <code>NUM_LIQUIDITY_REMOVES</code></td>
+<td>Jumlah transaksi tambah / tarik</td>
+</tr>
+<tr>
+<td><code>ADD_TO_REMOVE_RATIO</code></td>
+<td>Total ditambah dibagi total ditarik (berbasis volume)</td>
+</tr>
+<tr>
+<td><code>FIRST_/LAST_POOL_ACTIVITY_TIMESTAMP</code></td>
+<td>Aktivitas pertama / terakhir pool</td>
+</tr>
+<tr>
+<td><code>LAST_SWAP_TIMESTAMP</code>, <code>LAST_SWAP_TX_ID</code></td>
+<td>Swap terakhir</td>
+</tr>
+<tr>
+<td><code>INACTIVITY_STATUS</code></td>
+<td><strong>Label</strong>: Active atau Inactive</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="43-bagaimana-label-dibuat">4.3 Bagaimana label dibuat</h3>
+<p>Menurut paper, sebuah pool <strong>Inactive</strong> bila swap terakhirnya terjadi <strong>setelah</strong> aksi penarikan likuiditas dan sesudah itu tidak ada interaksi sampai <em>cutoff</em>. Pool yang masih diperdagangkan sampai <em>cutoff</em> berstatus <strong>Active</strong>.</p>
+<blockquote>
+<p>Paper menegaskan bahwa inaktivitas diperlakukan sebagai <strong>sinyal</strong> perilaku mencurigakan, <strong>bukan bukti pasti</strong> rug pull. Pernyataan ini perlu tercermin di skripsi.</p>
+</blockquote>
+<h3 id="44-file-lokal">4.4 File lokal</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Baris (label tidak kosong)</th>
+<th>Inactive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>2021.csv</code></td>
+<td>1.702</td>
+<td>90</td>
+</tr>
+<tr>
+<td><code>2022.csv</code></td>
+<td>3.694</td>
+<td>495</td>
+</tr>
+<tr>
+<td><code>2023.csv</code></td>
+<td>15.476</td>
+<td>2.896</td>
+</tr>
+<tr>
+<td><code>Jan_2024-Nov_2024.csv</code></td>
+<td>95.432</td>
+<td>19.074</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>116.304</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Setelah pasangan (pool, mint) yang muncul di beberapa file dikurangi: <strong>109.668 baris</strong>, sama dengan jumlah baris agregat yang dilaporkan paper.</p>
+<hr />
+<h2 id="5-temuan-kualitas-data">5. Temuan Kualitas Data</h2>
+<p>Pemeriksaan data menemukan beberapa hal yang mengubah rancangan awal. Semuanya perlu ditulis di Bab III dan pembahasan.</p>
+<h3 id="51-timestamp-file-2024-rusak-lalu-diperbaiki">5.1 Timestamp file 2024 rusak, lalu diperbaiki</h3>
+<p>Salinan awal file 2024 hanya berisi <code>menit:detik</code> (misalnya <code>52:02.0</code>) di ketiga kolom waktu, akibat file pernah disimpan ulang lewat Excel. File diunduh ulang dari GitHub dan versi baru <strong>utuh</strong> (<code>2024-10-31 23:52:02.000</code>). Sesuai keputusan, fitur waktu tetap tidak dipakai (lihat 5.4).</p>
+<h3 id="52-kunci-unik-adalah-pool-mint-bukan-pool-saja">5.2 Kunci unik adalah (pool, mint), bukan pool saja</h3>
+<p>Satu alamat pool dapat muncul bersama beberapa mint. Dedup berdasarkan alamat pool saja akan membuang baris yang sah. Dedup dilakukan atas pasangan (pool, mint), dan untuk pasangan yang muncul di beberapa file diambil dari file terbaru (6.636 baris dibuang).</p>
+<h3 id="53-token-pasangan-sol-usdc-usdt">5.3 Token pasangan (SOL, USDC, USDT)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>MINT</th>
+<th>Baris</th>
+<th>Inactive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrapped SOL</td>
+<td>30.867</td>
+<td>0%</td>
+</tr>
+<tr>
+<td>USDC</td>
+<td>7.533</td>
+<td>0%</td>
+</tr>
+<tr>
+<td>USDT</td>
+<td>993</td>
+<td>0%</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ketiganya adalah token pasangan yang muncul di hampir setiap pool, selalu Active, dan bukan objek rug pull. Totalnya 39.393 baris (sekitar 36% data). Jika dipertahankan:</p>
+<ul>
+<li>split berkelompok per MINT menjadi timpang (Inactive 24,1% di data latih vs 12,7% di data uji),</li>
+<li>skor menggelembung (lihat Bagian 10.3).</li>
+</ul>
+<p><strong>Keputusan:</strong> ketiganya dikeluarkan. Sisa data: <strong>70.275 baris</strong>, 33.355 MINT, <strong>31,86% Inactive</strong>.</p>
+<h3 id="54-fitur-waktu-berisiko-membocorkan-label">5.4 Fitur waktu berisiko membocorkan label</h3>
+<p>Label dihitung dari <code>LAST_SWAP_TIMESTAMP</code> dan waktu penarikan. Fitur <code>swap_inactivity_window</code> pada dasarnya adalah definisi label itu sendiri, dan <code>pool_duration</code> juga dekat dengannya. Sesuai keputusan (Skenario A), <strong>semua fitur waktu tidak dipakai</strong>. Ini sejalan dengan paper SolRPDS, yang juga hanya memakai fitur volume dan jumlah aksi.</p>
+<h3 id="55-redundansi-sempurna-antar-fitur">5.5 Redundansi sempurna antar-fitur</h3>
+<p><code>ADD_TO_REMOVE_RATIO</code> = A / R, sedangkan <code>net_liquidity_ratio</code> = (A − R) / A = 1 − 1/rasio. Hubungannya monoton sempurna: korelasi Spearman |ρ| = 1,000 dan VIF sekitar 64.000. Salah satunya harus dibuang.</p>
+<hr />
+<h2 id="6-metodologi-alur-pengolahan-data">6. Metodologi: Alur Pengolahan Data</h2>
+<p>Urutan langkah dirancang agar tidak terjadi kebocoran data (<em>leakage</em>): semua statistik dihitung <strong>hanya dari data latih</strong>.</p>
+<pre><code>CSV 2021–2024
+   │ 1. muat, buang label kosong
+   │ 2. dedup (pool, mint), keluarkan token pasangan
+   │ 3. target biner: Inactive = 1, Active = 0
+   ▼
+Split stratified 80:20 berkelompok per MINT
+   │ 4. bentuk fitur
+   │ 5. seleksi korelasi Spearman + VIF (data latih)
+   │ 6. scale_pos_weight dari data latih
+   ▼
+Tuning 4 model (RandomizedSearch, 5-fold stratified-group, skor PR-AUC)
+   ▼
+Evaluasi di data uji (6 metrik + kurva PR/ROC)
+   ▼
+Interpretasi: SHAP, permutation, ablation, stabilitas seed
+</code></pre>
+<h3 id="61-target">6.1 Target</h3>
+<p><code>INACTIVITY_STATUS</code> diubah menjadi y ∈ {0, 1}; y = 1 adalah pool Inactive (pola mencurigakan).</p>
+<h3 id="62-fitur-skenario-a-non-temporal">6.2 Fitur (Skenario A, non-temporal)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Fitur</th>
+<th>Rumus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>total_added_liquidity</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><code>total_removed_liquidity</code></td>
+<td>R</td>
+</tr>
+<tr>
+<td><code>num_liquidity_adds</code></td>
+<td>n_add</td>
+</tr>
+<tr>
+<td><code>num_liquidity_removes</code></td>
+<td>n_rem</td>
+</tr>
+<tr>
+<td><code>net_liquidity_ratio</code></td>
+<td>(A − R) / (A + ε)</td>
+</tr>
+<tr>
+<td><code>remove_frequency_ratio</code></td>
+<td>n_rem / (n_add + n_rem + ε)</td>
+</tr>
+<tr>
+<td><code>add_to_remove_ratio</code> (kolom asli)</td>
+<td>A / R</td>
+</tr>
+</tbody>
+</table></div>
+<p>ε = 10⁻⁶ ditambahkan di penyebut untuk menghindari pembagian nol. Nilai <code>net_liquidity_ratio</code> mendekati 0 atau negatif menandakan pengurasan likuiditas besar.</p>
+<h3 id="63-seleksi-fitur">6.3 Seleksi fitur</h3>
+<p>Pada data latih dihitung korelasi <strong>Spearman</strong> antar-fitur. Untuk setiap pasangan dengan |ρ| &gt; 0,8, salah satu dibuang. Hasil pada split utama:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pasangan</th>
+<th>|ρ|</th>
+<th>Yang dibuang</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>net_liquidity_ratio</code> ~ <code>add_to_remove_ratio</code></td>
+<td>1,000</td>
+<td><code>add_to_remove_ratio</code></td>
+</tr>
+<tr>
+<td><code>total_added</code> ~ <code>total_removed</code></td>
+<td>0,831</td>
+<td><code>total_removed_liquidity</code></td>
+</tr>
+<tr>
+<td><code>num_adds</code> ~ <code>num_removes</code></td>
+<td>0,827</td>
+<td><code>num_liquidity_removes</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Fitur akhir (4): <code>total_added_liquidity</code>, <code>num_liquidity_adds</code>, <code>net_liquidity_ratio</code>, <code>remove_frequency_ratio</code>. VIF turun dari maksimum 64.156 menjadi sekitar 1,1.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Fitur</th>
+<th>VIF sebelum</th>
+<th>VIF sesudah</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>total_added_liquidity</code></td>
+<td>5,5</td>
+<td>1,06</td>
+</tr>
+<tr>
+<td><code>num_liquidity_adds</code></td>
+<td>10,9</td>
+<td>1,18</td>
+</tr>
+<tr>
+<td><code>net_liquidity_ratio</code></td>
+<td>64.155,8</td>
+<td>1,06</td>
+</tr>
+<tr>
+<td><code>remove_frequency_ratio</code></td>
+<td>3,5</td>
+<td>1,15</td>
+</tr>
+</tbody>
+</table></div>
+<p><img alt="Korelasi sebelum seleksi" src="gambar/utama_korelasi_sebelum.png" /></p>
+<p><img alt="Korelasi sesudah seleksi" src="gambar/utama_korelasi_sesudah.png" /></p>
+<h3 id="64-pembagian-data">6.4 Pembagian data</h3>
+<ul>
+<li><strong>Utama:</strong> stratified 80:20 yang <strong>berkelompok per MINT</strong> (token yang sama tidak pernah ada di data latih dan uji sekaligus). Latih 56.220 baris, uji 14.055 baris, Inactive 31,86% di keduanya.</li>
+<li><strong>Uji ketahanan:</strong> temporal. Latih 2021–2023, uji 2024. MINT yang tumpang tindih disaring dari data latih.</li>
+</ul>
+<h3 id="65-ketidakseimbangan-kelas">6.5 Ketidakseimbangan kelas</h3>
+<p>Digunakan <em>cost-sensitive learning</em>:</p>
+<pre><code>scale_pos_weight = N_negatif(latih) / N_positif(latih)      (= 2,139 pada split utama)
+</code></pre>
+<p>Random Forest dan Logistic Regression memakai <code>class_weight='balanced'</code>. Metrik pemilih model adalah <strong>PR-AUC</strong>, yang lebih informatif daripada akurasi pada data tidak seimbang.</p>
+<h3 id="66-transformasi-khusus">6.6 Transformasi khusus</h3>
+<p>Hanya Logistic Regression yang memakai <code>ln(1 + x)</code> pada kolom volume lalu Z-score (parameter dari data latih). Model berbasis pohon tidak membutuhkan standardisasi.</p>
+<hr />
+<h2 id="7-model-dan-tuning">7. Model dan Tuning</h2>
+<h3 id="71-xgboost-model-utama">7.1 XGBoost (model utama)</h3>
+<p>Gradient boosting atas pohon keputusan. Probabilitas pool ke-i bermasalah:</p>
+<p>ŷᵢ = σ( Σₖ fₖ(xᵢ) ),  σ(z) = 1 / (1 + e⁻ᶻ)</p>
+<p>Setiap pohon baru meminimalkan fungsi objektif ter-regularisasi (ekspansi Taylor orde dua):</p>
+<p>Obj⁽ᵗ⁾ = Σᵢ l(yᵢ, ŷᵢ⁽ᵗ⁻¹⁾ + fₜ(xᵢ)) + γT + ½ λ Σⱼ wⱼ²</p>
+<p>Parameter γ dan λ membatasi kompleksitas pohon sehingga model lebih stabil.</p>
+<h3 id="72-model-pembanding-baseline">7.2 Model pembanding (baseline)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Paradigma</th>
+<th>Parameter yang dicari</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Logistic Regression</td>
+<td>Linear</td>
+<td>C ∈ {0,01; 0,1; 1; 10}, penalti L2</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td>Bagging pohon</td>
+<td>n_estimators ∈ {100, 200, 300}, max_depth ∈ {5, 10, 15, None}</td>
+</tr>
+<tr>
+<td>LightGBM</td>
+<td>Boosting leaf-wise</td>
+<td>n_estimators, learning_rate, num_leaves</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="73-tuning">7.3 Tuning</h3>
+<ul>
+<li>Metode: <strong>Randomized Search</strong>, 30 iterasi.</li>
+<li>Validasi: <strong>5-fold stratified-group</strong> (kelompok = MINT) di dalam data latih saja.</li>
+<li>Skor: <strong>PR-AUC</strong> (<em>average precision</em>).</li>
+<li>Ruang XGBoost: <code>n_estimators</code> {100, 200, 300, 500}, <code>max_depth</code> {3, 5, 7, 9}, <code>learning_rate</code> {0,01; 0,05; 0,1; 0,2}, <code>subsample</code> {0,7; 0,8; 1,0}, <code>colsample_bytree</code> {0,7; 0,8; 1,0}, <code>gamma</code> {0; 0,1; 0,5; 1,0}, <code>reg_lambda</code> {1; 5; 10}.</li>
+<li>Parameter terbaik XGBoost (split utama): <code>n_estimators</code> 500, <code>max_depth</code> 5, <code>learning_rate</code> 0,05, <code>subsample</code> 1,0, <code>colsample_bytree</code> 0,8, <code>gamma</code> 0,1, <code>reg_lambda</code> 5.</li>
+</ul>
+<hr />
+<h2 id="8-metrik-evaluasi">8. Metrik Evaluasi</h2>
+<p>Berdasarkan matriks konfusi (TP, TN, FP, FN):</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Metrik</th>
+<th>Rumus</th>
+<th>Arti pada kasus ini</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accuracy</td>
+<td>(TP + TN) / total</td>
+<td>Proporsi prediksi benar</td>
+</tr>
+<tr>
+<td>Precision</td>
+<td>TP / (TP + FP)</td>
+<td>Dari pool yang diprediksi Inactive, berapa yang benar</td>
+</tr>
+<tr>
+<td>Recall</td>
+<td>TP / (TP + FN)</td>
+<td>Dari pool yang benar-benar Inactive, berapa yang terdeteksi</td>
+</tr>
+<tr>
+<td>F1-Score</td>
+<td>2PR / (P + R)</td>
+<td>Rata-rata harmonik precision dan recall</td>
+</tr>
+<tr>
+<td>AUC-ROC</td>
+<td>Luas kurva TPR vs FPR</td>
+<td>Kemampuan memisahkan kelas di semua ambang</td>
+</tr>
+<tr>
+<td><strong>PR-AUC</strong></td>
+<td>Luas kurva Precision vs Recall</td>
+<td><strong>Metrik utama</strong> pada data tidak seimbang</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ambang klasifikasi yang dipakai adalah 0,5. Sebagai acuan, PR-AUC model acak sama dengan proporsi kelas positif (sekitar 0,32 pada split utama).</p>
+<hr />
+<h2 id="9-interpretasi-shap-dan-multikolinearitas">9. Interpretasi: SHAP dan Multikolinearitas</h2>
+<h3 id="91-shap">9.1 SHAP</h3>
+<p>SHAP memberi setiap fitur nilai kontribusi terhadap prediksi, berdasarkan nilai Shapley dari teori permainan. <strong>TreeSHAP</strong> menghitungnya efisien untuk model pohon.</p>
+<ul>
+<li><strong>Global:</strong> <em>summary plot</em>, rata-rata |SHAP| per fitur.</li>
+<li><strong>Lokal:</strong> <em>waterfall plot</em> untuk satu pool.</li>
+</ul>
+<h3 id="92-kritik-dosen-penguji-dan-jawabannya">9.2 Kritik dosen penguji dan jawabannya</h3>
+<p>Kritik: interpretasi hanya memakai satu metode (SHAP), sedangkan fitur saling berkorelasi. Bila fitur berkorelasi, kredit atribusi SHAP terbagi secara tidak stabil di antara fitur yang membawa informasi sama.</p>
+<p>Tanggapan dalam skrip:</p>
+<ol>
+<li><strong>Mengurangi redundansi</strong> dengan seleksi Spearman (ambang 0,8) dan VIF.</li>
+<li><strong>Atribusi per kelompok fitur.</strong> Fitur diklaster dengan jarak 1 − |ρ| lalu nilai SHAP dijumlahkan per kelompok.</li>
+<li><strong>Triangulasi:</strong> SHAP, permutation importance per kelompok (penurunan PR-AUC), dan ablation (latih ulang tanpa kelompok).</li>
+<li><strong>Uji stabilitas:</strong> peringkat SHAP pada 5 seed model.</li>
+</ol>
+<h3 id="93-hasil-interpretasi-split-utama">9.3 Hasil interpretasi (split utama)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Kelompok fitur</th>
+<th>Peringkat SHAP</th>
+<th>Perm. (penurunan PR-AUC)</th>
+<th>Ablation (penurunan PR-AUC)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>num_liquidity_adds</code></td>
+<td><strong>1</strong> (0,598)</td>
+<td>0,097</td>
+<td>0,009</td>
+</tr>
+<tr>
+<td><code>total_added_liquidity</code></td>
+<td>2 (0,581)</td>
+<td>0,111</td>
+<td>0,046</td>
+</tr>
+<tr>
+<td><code>net_liquidity_ratio</code></td>
+<td>3 (0,508)</td>
+<td><strong>0,193</strong></td>
+<td><strong>0,083</strong></td>
+</tr>
+<tr>
+<td><code>remove_frequency_ratio</code></td>
+<td>4 (0,340)</td>
+<td>0,046</td>
+<td>0,015</td>
+</tr>
+</tbody>
+</table></div>
+<p>Peringkat SHAP stabil di 5 seed (simpangan 0). <strong>Namun metode berbeda memberi peringkat berbeda</strong>: SHAP menempatkan <code>num_liquidity_adds</code> di posisi pertama, sedangkan permutation dan ablation menempatkan <code>net_liquidity_ratio</code>. Ini menunjukkan mengapa satu metode saja tidak cukup.</p>
+<p><strong>Kesimpulan yang aman:</strong> kelompok likuiditas (<code>net_liquidity_ratio</code> dan <code>total_added_liquidity</code>) paling berpengaruh pada performa, dan <code>remove_frequency_ratio</code> paling kecil.</p>
+<p><img alt="Kontribusi per kelompok fitur" src="gambar/utama_importance_kelompok.png" /></p>
+<p><img alt="SHAP summary plot" src="gambar/utama_shap_summary.png" /></p>
+<p><img alt="SHAP waterfall, satu pool" src="gambar/utama_shap_waterfall.png" /></p>
+<hr />
+<h2 id="10-hasil-eksperimen">10. Hasil Eksperimen</h2>
+<p>Tiga proses dijalankan dengan skrip yang sama, berbeda pada pembagian data dan perlakuan token pasangan.</p>
+<h3 id="101-hasil-utama-split-berkelompok-tanpa-token-pasangan">10.1 Hasil utama: split berkelompok, tanpa token pasangan</h3>
+<p>70.275 baris. Latih 56.220, uji 14.055.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Accuracy</th>
+<th>Precision</th>
+<th>Recall</th>
+<th>F1</th>
+<th>AUC-ROC</th>
+<th>PR-AUC</th>
+<th>CV PR-AUC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>XGBoost</td>
+<td>0,742</td>
+<td>0,573</td>
+<td>0,747</td>
+<td>0,649</td>
+<td>0,817</td>
+<td><strong>0,694</strong></td>
+<td>0,703</td>
+</tr>
+<tr>
+<td>LightGBM</td>
+<td>0,740</td>
+<td>0,570</td>
+<td>0,756</td>
+<td>0,650</td>
+<td>0,817</td>
+<td>0,693</td>
+<td>0,704</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td>0,742</td>
+<td>0,574</td>
+<td>0,738</td>
+<td>0,646</td>
+<td>0,813</td>
+<td>0,688</td>
+<td>0,699</td>
+</tr>
+<tr>
+<td>Logistic Regression</td>
+<td>0,590</td>
+<td>0,414</td>
+<td>0,692</td>
+<td>0,518</td>
+<td>0,669</td>
+<td>0,484</td>
+<td>0,515</td>
+</tr>
+</tbody>
+</table></div>
+<p>Matriks konfusi XGBoost: TP 3.345, FP 2.492, TN 7.085, FN 1.133.</p>
+<p>Pengamatan:</p>
+<ul>
+<li>Skor CV (0,703) dan skor uji (0,694) konsisten, sehingga tidak ada tanda <em>overfitting</em> atau split yang timpang.</li>
+<li>Tiga model berbasis pohon nyaris sama. Selisih 0,001–0,006 PR-AUC <strong>belum diuji signifikansinya</strong>.</li>
+<li>Precision 0,57 berarti sekitar 43 dari 100 pool yang ditandai sebenarnya Active.</li>
+</ul>
+<p><img alt="Kurva PR dan ROC, hasil utama" src="gambar/utama_kurva_pr_roc.png" /></p>
+<h3 id="102-uji-ketahanan-split-temporal">10.2 Uji ketahanan: split temporal</h3>
+<p>Latih 2021–2023 (6.144 baris, Inactive 53,3%), uji 2024 (62.168 baris, Inactive 30,7%).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>CV PR-AUC</th>
+<th>Uji PR-AUC</th>
+<th>AUC-ROC</th>
+<th>F1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>XGBoost</td>
+<td>0,742</td>
+<td>0,478</td>
+<td>0,621</td>
+<td>0,415</td>
+</tr>
+<tr>
+<td>LightGBM</td>
+<td>0,739</td>
+<td>0,480</td>
+<td>0,629</td>
+<td>0,426</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td>0,740</td>
+<td>0,495</td>
+<td>0,619</td>
+<td>0,419</td>
+</tr>
+<tr>
+<td>Logistic Regression</td>
+<td>0,694</td>
+<td><strong>0,510</strong></td>
+<td><strong>0,670</strong></td>
+<td>0,408</td>
+</tr>
+</tbody>
+</table></div>
+<p>Skor jatuh dari sekitar 0,74 (CV) ke sekitar 0,48 (uji). Penyebab yang masuk akal: data latih kecil, proporsi kelas berbeda jauh (53% vs 31%), dan pola penipuan berubah antar tahun (paper mencatat lonjakan token inactive di 2023–2024). Logistic Regression terbaik di sini, yang wajar bila terjadi pergeseran distribusi. Interpretasi pada skenario ini kurang dapat dipercaya (ablation sebagian negatif atau nyaris nol).</p>
+<p><img alt="Kurva PR dan ROC, uji temporal" src="gambar/temporal_kurva_pr_roc.png" /></p>
+<h3 id="103-sensitivitas-dengan-token-pasangan">10.3 Sensitivitas: dengan token pasangan</h3>
+<p>109.668 baris, Inactive 24,1% (latih) vs 12,7% (uji).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>PR-AUC uji</th>
+<th>CV PR-AUC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>XGBoost</td>
+<td>0,827</td>
+<td>0,645</td>
+</tr>
+<tr>
+<td>LightGBM</td>
+<td>0,820</td>
+<td>0,644</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td>0,869</td>
+<td>0,643</td>
+</tr>
+<tr>
+<td>Logistic Regression</td>
+<td>0,960</td>
+<td>0,454</td>
+</tr>
+</tbody>
+</table></div>
+<p>Skor naik tajam dan Logistic Regression "menang" (0,96), padahal skor CV-nya hanya 0,45. Selisih sebesar itu menandakan split yang timpang dan kasus mudah (token pasangan selalu Active), bukan kemampuan deteksi yang lebih baik. Kelompok dominan pun bergeser ke <code>total_added_liquidity</code> (ablation 0,65), yang kemungkinan besar mencerminkan skala volume token pasangan. Ini membenarkan keputusan mengeluarkannya.</p>
+<h3 id="104-ringkasan-tiga-proses">10.4 Ringkasan tiga proses</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Proses</th>
+<th>Peran</th>
+<th>XGBoost PR-AUC (uji)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Grouped, tanpa token pasangan</td>
+<td><strong>Hasil utama</strong></td>
+<td><strong>0,694</strong></td>
+</tr>
+<tr>
+<td>Temporal</td>
+<td>Uji ketahanan</td>
+<td>0,478</td>
+</tr>
+<tr>
+<td>Grouped, dengan token pasangan</td>
+<td>Sensitivitas</td>
+<td>0,827 (menggelembung)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="11-perbedaan-terhadap-proposal-bab-iii">11. Perbedaan terhadap Proposal (Bab III)</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Bagian</th>
+<th>Proposal</th>
+<th>Skrip / keputusan akhir</th>
+<th>Alasan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dedup</td>
+<td>Berdasarkan <code>liquidity_pool_address</code></td>
+<td>Berdasarkan (pool, mint); lintas file ambil yang terbaru</td>
+<td>Satu pool bisa punya beberapa mint</td>
+</tr>
+<tr>
+<td>Fitur rekayasa</td>
+<td>4 fitur (termasuk <code>pool_duration</code>, <code>swap_inactivity_window</code>)</td>
+<td>2 fitur (<code>net_liquidity_ratio</code>, <code>remove_frequency_ratio</code>)</td>
+<td>Risiko leakage label dan keputusan Skenario A</td>
+</tr>
+<tr>
+<td>Imputasi <code>last_swap_ts</code></td>
+<td>Ada</td>
+<td>Tidak diperlukan</td>
+<td>Fitur waktu tidak dipakai</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Seluruh dataset</td>
+<td>Tanpa SOL, USDC, USDT</td>
+<td>Token pasangan bukan objek rug pull dan menimbulkan bias</td>
+</tr>
+<tr>
+<td>Ambang korelasi</td>
+<td>|ρ| &gt; 0,95</td>
+<td>|ρ| &gt; 0,8</td>
+<td>Menjawab kritik multikolinearitas</td>
+</tr>
+<tr>
+<td>Split</td>
+<td>Stratified acak 80:20</td>
+<td>Stratified 80:20 berkelompok per MINT, plus uji temporal</td>
+<td>Menghindari token yang sama di latih dan uji</td>
+</tr>
+<tr>
+<td>CV</td>
+<td>5-fold stratified</td>
+<td>5-fold stratified-group</td>
+<td>Alasan sama</td>
+</tr>
+<tr>
+<td>Interpretasi</td>
+<td>SHAP</td>
+<td>SHAP + kelompok fitur + permutation + ablation + stabilitas</td>
+<td>Menjawab kritik dosen</td>
+</tr>
+<tr>
+<td>Sifat label</td>
+<td>"Terverifikasi"</td>
+<td>Sinyal inaktivitas</td>
+<td>Pernyataan eksplisit di paper SolRPDS</td>
+</tr>
+</tbody>
+</table></div>
+<p>Kesalahan penomoran persamaan yang ditemukan di proposal: pada 3.6 tertulis "Persamaan 3.4 dan 3.5" untuk ε, padahal seharusnya 3.7 dan 3.8; XGBoost disebut "Persamaan 3.6", padahal bernomor 3.9; bagian "Keterangan" persamaan 3.4 muncul sebelum rumusnya.</p>
+<hr />
+<h2 id="12-pembahasan-dan-keterbatasan">12. Pembahasan dan Keterbatasan</h2>
+<h3 id="121-yang-dapat-diklaim">12.1 Yang dapat diklaim</h3>
+<ul>
+<li>Model berbasis pohon dapat mengenali pola inaktivitas mencurigakan pada pool Solana dengan PR-AUC ± 0,69 dan AUC-ROC ± 0,82 pada data uji berkelompok.</li>
+<li>Kelompok fitur likuiditas (net ratio dan total added) paling berpengaruh pada performa.</li>
+<li>Multikolinearitas di dataset ini nyata dan terukur (VIF sampai ± 64.000), dan penanganannya mengubah interpretasi.</li>
+</ul>
+<h3 id="122-yang-belum-dapat-diklaim">12.2 Yang belum dapat diklaim</h3>
+<ul>
+<li><strong>XGBoost paling unggul.</strong> Selisihnya dengan LightGBM dan Random Forest sangat kecil dan belum diuji secara statistik.</li>
+<li><strong>Model dapat memprediksi masa depan.</strong> Uji temporal menunjukkan penurunan besar.</li>
+<li><strong>Model mendeteksi rug pull.</strong> Label hanyalah inaktivitas.</li>
+</ul>
+<h3 id="123-keterbatasan">12.3 Keterbatasan</h3>
+<ol>
+<li><strong>Label proksi.</strong> Inaktivitas tidak selalu berarti rug pull. Pool bisa mati karena ditinggalkan atau gagal bersaing.</li>
+<li><strong>Sensor pada cutoff.</strong> Pool yang lahir mendekati 1 November 2024 bisa berlabel Active hanya karena belum sempat berhenti.</li>
+<li><strong>Fitur terbatas.</strong> Hanya empat fitur non-temporal setelah seleksi. <code>num_liquidity_removes</code> terbuang karena berkorelasi 0,827 dengan jumlah add, padahal paper menyebut jumlah penarikan sebagai fitur penting.</li>
+<li><strong>Hasil temporal lemah</strong>, dengan data latih hanya 6.144 baris.</li>
+<li><strong>Tidak ada data off-chain</strong> (alamat pembuat, kepemilikan token, kode kontrak).</li>
+<li><strong>Ambang klasifikasi 0,5 tetap</strong>, belum dioptimalkan untuk biaya kesalahan.</li>
+<li><strong>Hasil berbeda dari paper SolRPDS</strong> (AUC sampai 0,987), yang memakai data dengan token pasangan, fitur dan skema evaluasi lain. Perbedaan perlu dijelaskan terbuka.</li>
+</ol>
+<h3 id="124-pekerjaan-lanjutan">12.4 Pekerjaan lanjutan</h3>
+<ul>
+<li>Uji signifikansi antar-model (misalnya McNemar atau bootstrap).</li>
+<li>Skenario B: tambah fitur <code>pool_duration</code> (data 2024 utuh kini tersedia) dengan analisis leakage.</li>
+<li>Fitur tambahan dan model graph atau sekuensial.</li>
+<li>Optimasi ambang berbasis biaya, serta ALE atau metode interpretasi lain sebagai pembanding.</li>
+</ul>
+<hr />
+<h2 id="13-antisipasi-pertanyaan-penguji">13. Antisipasi Pertanyaan Penguji</h2>
+<p><strong>1. Apakah inaktivitas sama dengan rug pull?</strong>
+Tidak selalu. Paper SolRPDS sendiri menyebutnya sinyal, bukan bukti. Penelitian ini mendeteksi <em>pola inaktivitas mencurigakan</em>, dan hal itu dinyatakan sebagai batasan.</p>
+<p><strong>2. Mengapa SHAP saja tidak cukup?</strong>
+Fitur berkorelasi membuat atribusi terbagi tidak stabil. Maka dipakai pengelompokan fitur, permutation importance, ablation, dan uji stabilitas. Hasil menunjukkan SHAP dan permutation memberi peringkat berbeda, sehingga triangulasi memang diperlukan.</p>
+<p><strong>3. Mengapa fitur waktu tidak dipakai?</strong>
+Label dibuat dari timestamp swap dan penarikan, sehingga fitur waktu hampir sama dengan definisi label (leakage). Paper SolRPDS juga tidak memakainya.</p>
+<p><strong>4. Mengapa token pasangan dikeluarkan?</strong>
+SOL, USDC, dan USDT muncul di hampir semua pool, selalu Active, dan bukan objek rug pull. Mempertahankannya membuat split timpang dan skor menggelembung (bukti di Bagian 10.3).</p>
+<p><strong>5. Mengapa hasil lebih rendah dari paper?</strong>
+Paper memakai data yang menyertakan token pasangan, fitur dan skema evaluasi lain. Eksperimen sensitivitas menunjukkan skor naik tajam begitu token pasangan dimasukkan.</p>
+<p><strong>6. Apakah XGBoost terbaik?</strong>
+Belum terbukti. Pada split utama XGBoost setara dengan LightGBM dan Random Forest. Yang jelas hanyalah ia di atas Logistic Regression.</p>
+<p><strong>7. Apakah model bisa dipakai untuk deteksi dini?</strong>
+Belum. Uji temporal menunjukkan kinerja turun ke PR-AUC ± 0,48. Penelitian ini bersifat retrospektif.</p>
+<p><strong>8. Bagaimana kebocoran data dicegah?</strong>
+Semua statistik (korelasi, scaling, <code>scale_pos_weight</code>) dihitung hanya dari data latih. Tuning memakai CV di dalam data latih. Split berkelompok per MINT mencegah token yang sama ada di kedua partisi.</p>
+<p><strong>9. Mengapa PR-AUC sebagai metrik utama?</strong>
+Kelas Inactive adalah minoritas (± 32%). Akurasi bisa tinggi walau model gagal mendeteksi kelas positif, sedangkan PR-AUC fokus pada kelas positif.</p>
+<p><strong>10. Mengapa ambang korelasi 0,8, bukan 0,95?</strong>
+0,95 terlalu longgar untuk mengatasi atribusi bias. Ambang 0,7–0,8 lazim dipakai sebagai titik waspada. Sumber yang dapat ditelusuri: Dormann et al. (2013), <em>Collinearity: a review of methods to deal with it</em>. Verifikasi rujukan sebelum dikutip.</p>
+<hr />
+<h2 id="14-cara-menjalankan-ulang-dan-struktur-berkas">14. Cara Menjalankan Ulang dan Struktur Berkas</h2>
+<h3 id="141-menjalankan">14.1 Menjalankan</h3>
+<pre><code class="language-bash">cd /Users/delfisuryani/Noval/Thorqi
+source .venv/bin/activate
+
+python skenario_a.py                              # hasil utama (grouped, tanpa token pasangan)
+python skenario_a.py --split temporal             # uji ketahanan
+python skenario_a.py --keep-quote-mints           # sensitivitas dengan SOL/USDC/USDT
+python skenario_a.py --corr-threshold 0.95        # mereplikasi ambang proposal
+python skenario_a.py --n-iter 3 --no-extra        # uji cepat
+</code></pre>
+<p>Pemakaian penuh membutuhkan waktu puluhan menit per proses.</p>
+<h3 id="142-struktur-berkas">14.2 Struktur berkas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Berkas / folder</th>
+<th>Isi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>2021.csv</code>, <code>2022.csv</code>, <code>2023.csv</code>, <code>Jan_2024-Nov_2024.csv</code></td>
+<td>Dataset SolRPDS (dari GitHub DeFiLabX/SolRPDS)</td>
+</tr>
+<tr>
+<td><code>skenario_a.py</code></td>
+<td>Skrip pengolahan, pelatihan, evaluasi, dan interpretasi</td>
+</tr>
+<tr>
+<td><code>requirements.txt</code></td>
+<td>Daftar pustaka Python</td>
+</tr>
+<tr>
+<td><code>hasil_skenario_a/grouped/</code></td>
+<td><strong>Hasil utama</strong></td>
+</tr>
+<tr>
+<td><code>hasil_skenario_a/temporal/</code></td>
+<td>Uji ketahanan temporal</td>
+</tr>
+<tr>
+<td><code>hasil_skenario_a/grouped_dengan_token_pasangan/</code></td>
+<td>Analisis sensitivitas</td>
+</tr>
+<tr>
+<td><code>Penjelasan_Tugas_Akhir/</code></td>
+<td>Dokumen ini (Markdown dan HTML)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Setiap folder hasil berisi: <code>ringkasan.md</code>, <code>hasil_evaluasi.csv</code>, <code>importance_per_fitur.csv</code>, <code>importance_per_kelompok.csv</code>, <code>korelasi_*.csv/png</code>, <code>vif.csv</code>, <code>kurva_pr_roc.png</code>, <code>shap_summary.png</code>, <code>shap_waterfall.png</code>, dan <code>importance_kelompok.png</code>.</p>
+<p>Seed acak tetap (42). Hasil dapat sedikit berbeda antar versi pustaka.</p>
+<hr />
+<h2 id="15-glosarium">15. Glosarium</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Istilah</th>
+<th>Arti</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AMM</strong></td>
+<td><em>Automated Market Maker</em>; mekanisme DEX berbasis rasio cadangan di pool</td>
+</tr>
+<tr>
+<td><strong>Ablation</strong></td>
+<td>Melatih ulang model tanpa suatu fitur atau kelompok untuk melihat dampaknya</td>
+</tr>
+<tr>
+<td><strong>AUC-ROC</strong></td>
+<td>Luas di bawah kurva ROC; kemampuan memisahkan kelas</td>
+</tr>
+<tr>
+<td><strong>Baseline</strong></td>
+<td>Model pembanding</td>
+</tr>
+<tr>
+<td><strong>Cost-sensitive learning</strong></td>
+<td>Memberi bobot lebih pada kelas minoritas</td>
+</tr>
+<tr>
+<td><strong>Cutoff</strong></td>
+<td>Batas tanggal data (1 November 2024)</td>
+</tr>
+<tr>
+<td><strong>DEX</strong></td>
+<td>Bursa terdesentralisasi</td>
+</tr>
+<tr>
+<td><strong>Leakage</strong></td>
+<td>Informasi dari data uji atau label yang bocor ke pelatihan</td>
+</tr>
+<tr>
+<td><strong>Liquidity pool</strong></td>
+<td>Kumpulan dana dua token yang memungkinkan perdagangan di DEX</td>
+</tr>
+<tr>
+<td><strong>Mint</strong></td>
+<td>Alamat unik sebuah token di Solana</td>
+</tr>
+<tr>
+<td><strong>On-chain</strong></td>
+<td>Data yang tercatat langsung di blockchain</td>
+</tr>
+<tr>
+<td><strong>PR-AUC</strong></td>
+<td>Luas kurva Precision-Recall; metrik utama untuk data tidak seimbang</td>
+</tr>
+<tr>
+<td><strong>Proxy ground truth</strong></td>
+<td>Label pengganti yang dianggap mendekati kebenaran</td>
+</tr>
+<tr>
+<td><strong>Rug pull</strong></td>
+<td>Penarikan likuiditas oleh pelaku sehingga token tidak bernilai</td>
+</tr>
+<tr>
+<td><strong>SHAP</strong></td>
+<td>Metode atribusi fitur berbasis nilai Shapley</td>
+</tr>
+<tr>
+<td><strong>Spearman</strong></td>
+<td>Korelasi berbasis peringkat; menangkap hubungan monoton</td>
+</tr>
+<tr>
+<td><strong>Token pasangan</strong></td>
+<td>Token dasar (SOL, USDC, USDT) yang berpasangan dengan hampir semua token lain</td>
+</tr>
+<tr>
+<td><strong>VIF</strong></td>
+<td><em>Variance Inflation Factor</em>; ukuran multikolinearitas (nilai tinggi berarti redundan)</td>
+</tr>
+<tr>
+<td><strong>XAI</strong></td>
+<td><em>Explainable AI</em>; AI yang keputusannya dapat dijelaskan</td>
+</tr>
+<tr>
+<td><strong>XGBoost</strong></td>
+<td><em>Extreme Gradient Boosting</em>; boosting pohon keputusan dengan regularisasi</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<p><em>Rujukan utama:</em> Alhaidari, A., Kalal, B., Palanisamy, B., &amp; Sural, S. (2025). <em>SolRPDS: A Dataset for Analyzing Rug Pulls in Solana Decentralized Finance.</em> CODASPY '25, 293–298. Dataset: github.com/DeFiLabX/SolRPDS (CC BY 4.0). Rujukan lain mengikuti daftar pustaka skripsi; semua kutipan tambahan di dokumen ini harus diverifikasi sebelum dipakai.</p>
+</article></main></body></html>
