@@ -1,0 +1,5 @@
+,SHAP_mean_abs,XGB_gain
+num_liquidity_adds,0.59813404,33.05283737182617
+total_added_liquidity,0.58137757,23.468238830566406
+net_liquidity_ratio,0.50838155,28.95474624633789
+remove_frequency_ratio,0.34031194,16.63446807861328
