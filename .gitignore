@@ -1,0 +1,7 @@
+.venv/
+.DS_Store
+__pycache__/
+*.pyc
+*.zip
+# model Random Forest berukuran besar (28 MB); dapat dibuat ulang dengan skenario_a.py
+hasil_skenario_a/**/model/randomforest.joblib
